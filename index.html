@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>数据标注质检看板 - Annotation QC Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- ===== 顶部栏 ===== -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="topbar-left">
+        <span class="logo-icon">🔍</span>
+        <div>
+          <div class="logo-text">数据标注质检看板</div>
+          <div class="logo-sub">Annotation Quality Control Dashboard</div>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <button id="load-sample" class="icon-btn">📋 示例数据</button>
+        <button id="upload-btn" class="icon-btn">📁 上传</button>
+        <button id="theme-toggle" class="icon-btn">🌙</button>
+        <input type="file" id="file-input" accept=".csv,.json" style="display:none;">
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== 主内容区 ===== -->
+  <main class="container">
+
+    <!-- 数据导入 -->
+    <section class="card">
+      <div class="card-header">
+        <h3>📥 导入标注数据</h3>
+        <span class="hint">CSV 格式：sample_id, annotator, label, time_seconds, ground_truth</span>
+      </div>
+      <textarea id="data-input" class="data-textarea" rows="8"
+        placeholder="粘贴 CSV 数据，格式：sample_id, annotator, label, time_seconds, ground_truth&#10;&#10;示例：&#10;s001, 张三, 正面, 12, 正面&#10;s001, 李四, 正面, 8, 正面&#10;s002, 张三, 负面, 45, 负面&#10;s002, 李四, 中性, 120, 负面&#10;...&#10;&#10;ground_truth 列可选（有的话会计算标注准确率）&#10;time_seconds 列可选（有的话会检测标注时长异常）"></textarea>
+      <div class="import-actions">
+        <button id="parse-btn" class="btn-primary">解析数据</button>
+        <button id="clear-input" class="btn-ghost">清空</button>
+        <span id="parse-status" class="parse-status"></span>
+      </div>
+    </section>
+
+    <!-- 概览统计 -->
+    <section id="overview-section" class="stats-row" style="display:none;">
+      <div class="stat-box">
+        <div class="stat-icon">📦</div>
+        <div class="stat-value" id="stat-samples">0</div>
+        <div class="stat-label">标注样本</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-icon">👥</div>
+        <div class="stat-value" id="stat-annotators">0</div>
+        <div class="stat-label">标注员</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-icon">🏷️</div>
+        <div class="stat-value" id="stat-labels">0</div>
+        <div class="stat-label">标签类别</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-icon">📝</div>
+        <div class="stat-value" id="stat-annotations">0</div>
+        <div class="stat-label">标注总数</div>
+      </div>
+      <div class="stat-box" id="stat-time-box" style="display:none;">
+        <div class="stat-icon">⏱️</div>
+        <div class="stat-value" id="stat-avg-time">0s</div>
+        <div class="stat-label">平均标注时长</div>
+      </div>
+    </section>
+
+    <!-- 一致性分析 -->
+    <section id="consistency-section" class="card" style="display:none;">
+      <div class="card-header">
+        <h3>📊 标注一致性分析</h3>
+        <span class="hint">Cohen's Kappa（两名标注员）/ Fleiss' Kappa（多名标注员）</span>
+      </div>
+      <div id="kappa-results" class="kappa-results"></div>
+      <div class="kappa-legend">
+        <span class="kappa-legend-item"><span class="kappa-dot kappa-poor"></span> &lt;0.20 极差</span>
+        <span class="kappa-legend-item"><span class="kappa-dot kappa-fair"></span> 0.21-0.40 一般</span>
+        <span class="kappa-legend-item"><span class="kappa-dot kappa-moderate"></span> 0.41-0.60 中等</span>
+        <span class="kappa-legend-item"><span class="kappa-dot kappa-substantial"></span> 0.61-0.80 良好</span>
+        <span class="kappa-legend-item"><span class="kappa-dot kappa-perfect"></span> 0.81-1.00 优秀</span>
+      </div>
+    </section>
+
+    <!-- 错误分布 -->
+    <section id="error-section" class="card" style="display:none;">
+      <div class="card-header">
+        <h3>❌ 错误分布分析</h3>
+        <span id="error-count" class="badge">0 处冲突</span>
+      </div>
+      <div class="error-content">
+        <div id="confusion-matrix-container" class="confusion-container"></div>
+        <div id="error-list-container" class="error-list-container"></div>
+      </div>
+    </section>
+
+    <!-- 标注时长异常 -->
+    <section id="time-section" class="card" style="display:none;">
+      <div class="card-header">
+        <h3>⏱️ 标注时长异常检测</h3>
+        <span class="hint">基于 IQR（四分位距）方法检测异常值</span>
+      </div>
+      <div id="time-histogram" class="histogram"></div>
+      <div id="time-outliers" class="outlier-list"></div>
+    </section>
+
+    <!-- 标注员统计 -->
+    <section id="annotator-section" class="card" style="display:none;">
+      <div class="card-header">
+        <h3>👤 标注员统计</h3>
+        <span class="hint">每位标注员的工作量、速度、一致性、准确率</span>
+      </div>
+      <div id="annotator-table-container" class="table-container"></div>
+    </section>
+
+    <!-- 数据预览 & 导出 -->
+    <section id="export-section" class="card" style="display:none;">
+      <div class="card-header">
+        <h3>💾 导出质检报告</h3>
+        <span id="data-count" class="badge">0 条</span>
+      </div>
+      <div class="export-row">
+        <button id="export-csv" class="btn-secondary">📥 导出 CSV</button>
+        <button id="export-md" class="btn-secondary">📄 导出 Markdown</button>
+        <button id="export-json" class="btn-secondary">⚙️ 导出 JSON</button>
+      </div>
+      <div class="card-header" style="margin-top:20px;">
+        <h3>📋 数据预览</h3>
+        <span class="hint">最近 20 条</span>
+      </div>
+      <div id="data-preview" class="data-preview"></div>
+    </section>
+
+  </main>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" style="display:none;"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
